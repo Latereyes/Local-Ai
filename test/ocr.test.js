@@ -7,12 +7,13 @@ import path from 'node:path';
 // ocrmypdf finto: copia l'ingresso nell'uscita (gli ultimi due argomenti) e registra le opzioni ricevute
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ocr-test-'));
 const log = path.join(tmp, 'args.log');
-const fake = path.join(tmp, process.platform === 'win32' ? 'ocrmypdf.cmd' : 'ocrmypdf');
+// su Windows lo script .js stesso (Node non lancia .cmd senza shell), altrove un wrapper sh
+const fake = path.join(tmp, process.platform === 'win32' ? 'fake.js' : 'ocrmypdf');
 fs.writeFileSync(path.join(tmp, 'fake.js'), `const fs = require('fs'); const a = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(a) + '\\n');
 const [i, o] = a.slice(-2); if (i.includes('rotto')) { console.error('PriorOcrFoundError'); process.exit(7); }
 fs.copyFileSync(i, o);`);
-fs.writeFileSync(fake, process.platform === 'win32' ? `@node "${path.join(tmp, 'fake.js')}" %*` : `#!/bin/sh\nexec node "${path.join(tmp, 'fake.js')}" "$@"\n`, { mode: 0o755 });
+if (process.platform !== 'win32') fs.writeFileSync(fake, `#!/bin/sh\nexec node "${path.join(tmp, 'fake.js')}" "$@"\n`, { mode: 0o755 });
 process.env.OCRMYPDF = fake;
 const { ocrArgs, ocrFile, ocrFolder, findOcrmypdf } = await import('../src/ocr.js');
 

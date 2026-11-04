@@ -90,7 +90,9 @@ export function ocrEnv(env = process.env) {
 function runOcr(bin, args, { signal, timeout = TIMEOUT } = {}) {
   return new Promise((resolve) => {
     let err = '';
-    const p = spawn(bin, args, { windowsHide: true, env: ocrEnv(), stdio: ['ignore', 'ignore', 'pipe'] });
+    // OCRMYPDF può puntare a uno script .js (i test): su Windows Node non lancia .cmd/.bat senza shell (EINVAL)
+    const [cmd, pre] = /\.c?js$/i.test(bin) ? [process.execPath, [bin]] : [bin, []];
+    const p = spawn(cmd, [...pre, ...args], { windowsHide: true, env: ocrEnv(), stdio: ['ignore', 'ignore', 'pipe'] });
     const stop = () => p.kill();
     const t = setTimeout(stop, timeout);
     signal?.addEventListener('abort', stop, { once: true });
