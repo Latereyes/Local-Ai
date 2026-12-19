@@ -133,13 +133,15 @@ export function tools({ forcedImageModel, web = true, images: recent = [], melod
   const editWf = workflows('image', 'edit');
   const i2i = workflows('image', 'img2img');
   if (source && editWf.length) {
-    const max = editWf[0].maxImages || 1;
+    // il workflow predefinito (Qwen-Image-Edit) dà nome e opzioni allo strumento; gli altri (Flux.2 Klein) si scelgono dal menu
+    const ed = editWf.find((w) => w.default) || editWf[0];
+    const max = ed.maxImages || 1;
     out.push({ type: 'function', function: {
       name: 'edit_image',
-      description: `Modifica precisa a istruzioni (${editWf[0].name}) delle immagini allegate all'ultimo messaggio (fino a ${max}) o, se non ce ne sono, dell'immagine più recente della conversazione (${source.origin}): aggiungere, togliere o sostituire oggetti, cambiare sfondo, abiti, colori, espressione, testo, stile, combinare elementi di più immagini. Mantiene tutto ciò che non viene chiesto di cambiare.`,
+      description: `Modifica precisa a istruzioni (${ed.name}) delle immagini allegate all'ultimo messaggio (fino a ${max}) o, se non ce ne sono, dell'immagine più recente della conversazione (${source.origin}): aggiungere, togliere o sostituire oggetti, cambiare sfondo, abiti, colori, espressione, testo, stile, combinare elementi di più immagini. Mantiene tutto ciò che non viene chiesto di cambiare.`,
       parameters: { type: 'object', properties: {
         description: { type: 'string', description: 'Istruzione di modifica in inglese: cosa cambiare (con dettagli concreti) e cosa deve restare invariato. Con più immagini chiamale image 1, image 2, image 3 (nell\'ordine in cui sono state allegate).' },
-        ...(editWf[0].keepFace ? { keep_face: { type: 'boolean', description: 'true (default): dopo la modifica si rimette il volto originale, identico. false se la richiesta cambia viso, espressione, capelli, trucco, età, cappello od occhiali, oppure luce o stile di tutta la foto.' } } : {}),
+        ...(ed.keepFace ? { keep_face: { type: 'boolean', description: 'true (default): dopo la modifica si rimette il volto originale, identico. false se la richiesta cambia viso, espressione, capelli, trucco, età, cappello od occhiali, oppure luce o stile di tutta la foto.' } } : {}),
         ...pick,
       }, required: ['description'] },
     } });
@@ -189,7 +191,7 @@ export function tools({ forcedImageModel, web = true, images: recent = [], melod
     const long = longMax(d);
     out.push({ type: 'function', function: {
       name: 'animate_image',
-      description: `Trasforma in video l'immagine più recente della conversazione (${source.origin}): il video parte esattamente da quell'immagine. Da usare quando l'utente chiede di animarla o di farne un video.`,
+      description: `Trasforma in video l'immagine più recente della conversazione (${source.origin}): il video parte esattamente da quell'immagine. Da usare quando l'utente chiede di animarla o di farne un video.${i2v.some((w) => w.lastFrame) ? ' Con due immagini allegate all\'ultimo messaggio il video parte dalla prima e arriva alla seconda (primo e ultimo fotogramma), se il video non supera i 15 s.' : ''}`,
       parameters: { type: 'object', properties: {
         description: { type: 'string', description: 'In inglese: cosa si muove e come, movimenti di camera, audio (suoni, eventuali dialoghi con lingua, musica).' },
         duration: { type: 'integer', minimum: d.min, maximum: long, description: `Durata in secondi (default ${d.default}).${long > d.max ? ` Oltre ${d.max} s il video si fa in più pezzi che si continuano: usalo solo se l'utente chiede un video lungo.` : ''}` },

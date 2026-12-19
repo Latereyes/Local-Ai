@@ -111,10 +111,31 @@ export function buildGraph(w, values) {
   return graph;
 }
 
+/**
+ * Stacca un nodo dal grafo. Chi lo usava perde quell'ingresso, salvo due casi segnati nel workflow.json:
+ *  - _meta.prunable: il nodo esiste solo per quell'ingresso (es. ridimensiona l'immagine 2) e se ne va anche lui;
+ *  - _meta.passthrough: "<ingresso>": il nodo si salta e chi lo usava prende quell'ingresso
+ *    (es. ReferenceLatent di Flux.2 Klein senza l'immagine 2: il conditioning passa dritto).
+ */
 function pruneNode(graph, id) {
+  if (!graph[id]) return;
   delete graph[id];
-  for (const n of Object.values(graph)) {
-    for (const [k, val] of Object.entries(n.inputs || {})) if (Array.isArray(val) && String(val[0]) === String(id)) delete n.inputs[k];
+  for (const [nid, n] of Object.entries(graph)) {
+    if (!graph[nid]) continue; // già tolto a cascata
+    for (const [k, val] of Object.entries(n.inputs || {})) {
+      if (!Array.isArray(val) || String(val[0]) !== String(id)) continue;
+      const through = n._meta?.passthrough;
+      if (through && k !== through && Array.isArray(n.inputs[through])) {
+        const to = n.inputs[through];
+        for (const m of Object.values(graph)) {
+          for (const [mk, mv] of Object.entries(m.inputs || {})) if (Array.isArray(mv) && String(mv[0]) === nid) m.inputs[mk] = [...to];
+        }
+        delete graph[nid];
+        break;
+      }
+      if (n._meta?.prunable) { pruneNode(graph, nid); break; }
+      delete n.inputs[k];
+    }
   }
 }
 

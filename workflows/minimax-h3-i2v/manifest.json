@@ -3,7 +3,7 @@
   "name": "MiniMax H3 (image to video)",
   "type": "video",
   "mode": "img2video",
-  "description": "Anima un'immagine: il video parte esattamente dall'immagine data, con audio nativo.",
+  "description": "Anima un'immagine: il video parte esattamente dall'immagine data, con audio nativo. Con due immagini allegate il video va dalla prima (primo fotogramma) alla seconda (ultimo fotogramma).",
   "resolution": {
     "megapixels": 0.7,
     "multiple": 32
@@ -40,20 +40,20 @@
         "node": "7",
         "input": "noise_seed"
       }
+    ],
+    "image2": [
+      {
+        "node": "30",
+        "input": "image",
+        "optional": true
+      }
     ]
   },
   "requires": [
     {
       "folder": "loras",
       "file": "H3_VBVR_Pro_attn_only.safetensors"
-    },
-    {
-      "folder": "loras",
-      "file": "Minimax_H3_Unlocked_V2.safetensors"
-    },
-    {
-      "folder": "loras",
-      "file": "MysticXXX_MMH3-V4.safetensors"
     }
-  ]
+  ],
+  "lastFrame": true
 }
