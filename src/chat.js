@@ -14,7 +14,7 @@ import * as audio from './audio.js';
 import { getUser } from './auth.js';
 import { describeModel, describeWithOllama } from './vision.js';
 import { touchesFace } from './faces.js';
-import { planSegments, secondsFrom, partLine, continuePrompt, addParts, PART } from './videochain.js';
+import { planSegments, secondsFrom, partLine, continuePrompt, addParts, continueSeconds, continueError } from './videochain.js';
 import { workflows, getWorkflow, dimensions, dimensionsForRatio, frameCount, randomSeed, ASPECTS } from './workflows.js';
 import * as pdf from './pdf.js';
 import { systemPrompt, tools, pdfTool, computerTools, computerPrompt, promptEngineerSystem, promptEngineerUser, cleanPrompt, titlePrompt, searchRouterPrompt, melodyFacts } from './prompts.js';
@@ -978,12 +978,14 @@ function mediaFromCall(call, callIndex, opts, conv) {
 
   // Image to image / image to video / editing: serve almeno un'immagine di partenza
   const fromImage = ['img2img', 'img2video', 'edit', 'identity', 'scene', 'duo', 'upscale'].includes(mode);
-  let sources = fromImage ? sourceImages(conv, mode === 'edit' ? (w.maxImages || 1) : mode === 'duo' ? 2 : 1, mode === 'duo' ? 0 : Math.floor(Number(args.image)) || 0) : [];
+  // image to video con due immagini allegate: la seconda è l'ultimo fotogramma (MiniMax H3, da Dreamz/Moviez di ChatBz)
+  const maxSources = mode === 'edit' ? (w.maxImages || 1) : mode === 'duo' || (mode === 'img2video' && w.lastFrame) ? 2 : 1;
+  let sources = fromImage ? sourceImages(conv, maxSources, mode === 'duo' ? 0 : Math.floor(Number(args.image)) || 0) : [];
   // Più scene di fila con la stessa persona: si riparte sempre dal ritratto originale, così gli errori non si sommano
   if (mode === 'scene' && sources[0]) sources = [sceneReference(conv, sources[0])];
   const source = sources[0] || null;
   if (fromImage && !source) return [];
-  const sourceDescription = sources.length > 1
+  let sourceDescription = sources.length > 1
     ? sources.map((s, i) => `image ${i + 1}: ${s.description || '(no description)'}`).join('\n')
     : source?.description;
 
@@ -1013,6 +1015,8 @@ function mediaFromCall(call, callIndex, opts, conv) {
     const asked = Number(opts.duration && opts.duration !== 'auto' ? opts.duration : args.duration) || secondsFrom(opts.text);
     segs = asked ? planSegments(asked) : null;
     ({ seconds, frames } = frameCount(w, segs ? segs[0] : undefined));
+    // un video in più pezzi non può finire sull'ultimo fotogramma dato (solo il primo pezzo lo vedrebbe): resta la prima immagine
+    if (segs?.length > 1 && sources.length > 1) { sources = sources.slice(0, 1); sourceDescription = source.description; }
   }
   const count = type === 'image' && mode !== 'upscale' ? Math.min(4, Math.max(1, Number(args.count) || 1)) : 1;
 
@@ -1216,6 +1220,8 @@ async function engineerPrompt(conv, msg, media, userText, model, signal, vision 
   // Il modello vede le immagini: guarda quelle di partenza invece di fidarsi solo della descrizione
   // (così l'istruzione nomina la persona, il capo o l'oggetto giusto, con il colore e la posizione veri)
   const sources = media.sourceFile && media.mode !== 'continue' ? [media.sourceFile, ...(media.extraSources || [])].map(imageBase64).filter(Boolean) : [];
+  // primo e ultimo fotogramma (MiniMax H3): il video deve arrivare alla seconda immagine
+  if (media.mode === 'img2video' && media.extraSources?.length) user.content += '\nImage 1 is the FIRST frame and image 2 is the LAST frame of the clip: describe the motion, the camera and the sound that take the scene naturally and continuously from image 1 to image 2.';
   if (vision && sources.length) {
     user.images = sources;
     user.content += `\n${sources.length > 1 ? `The ${sources.length} starting images are attached in order (image 1, image 2, image 3)` : 'The starting image is attached'}: look at it to refer precisely to the people, clothes, objects and positions that are really there.`;
@@ -1782,10 +1788,12 @@ export function continueVideo(conv, messageId, mediaId, { text, seconds, model }
   if (!src) throw new Error('Video non trovato');
   const wi = getWorkflow(null, 'video', 'img2video');
   if (!wi) throw new Error('Nessun workflow video da immagine disponibile su ComfyUI');
-  const secs = Math.max(2, Math.min(PART, Number(seconds) || 5));
+  const total = src.totalSeconds || src.seconds || 0;
+  const secs = continueSeconds(seconds, total);
+  if (secs < 2) throw new Error(continueError(total));
   const md = { id: store.newId(), toolName: 'generate_video', callIndex: src.callIndex, args: src.args, type: 'video', mode: 'continue', workflow: wi.id, workflowName: wi.name,
     description: String(text || '').trim() || 'the scene goes on naturally', prompt: '', seed: randomSeed(), status: 'engineering', createdAt: Date.now(),
-    seconds: secs, totalSeconds: (src.totalSeconds || src.seconds || 0) + secs, aspect: src.aspect, width: src.width, height: src.height,
+    seconds: secs, totalSeconds: total + secs, aspect: src.aspect, width: src.width, height: src.height,
     sourceFile: src.file, sourceUrl: mediaUrl(src.file), sourceDescription: `the video so far: ${src.prompt || src.description}` };
   msg.media.push(md);
   emitMedia(conv, msg, md);

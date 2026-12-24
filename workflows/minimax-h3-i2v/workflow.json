@@ -20,7 +20,7 @@
         0
       ],
       "lora_name": "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
-      "strength_model": 1
+      "strength_model": 0.5
     }
   },
   "3": {
@@ -79,6 +79,10 @@
       "first_frame": [
         "17",
         0
+      ],
+      "last_frame": [
+        "31",
+        0
       ]
     }
   },
@@ -101,11 +105,11 @@
     "class_type": "BasicScheduler",
     "inputs": {
       "model": [
-        "23",
+        "21",
         0
       ],
       "scheduler": "simple",
-      "steps": 6,
+      "steps": 12,
       "denoise": 1
     }
   },
@@ -113,7 +117,7 @@
     "class_type": "BasicGuider",
     "inputs": {
       "model": [
-        "23",
+        "21",
         0
       ],
       "conditioning": [
@@ -257,32 +261,36 @@
       "strength_model": 0.8
     }
   },
-  "22": {
-    "class_type": "LoraLoaderModelOnly",
+  "30": {
+    "class_type": "LoadImage",
     "_meta": {
-      "title": "Unlocked V2"
+      "title": "Ultimo fotogramma (facoltativo)"
     },
     "inputs": {
-      "model": [
-        "21",
-        0
-      ],
-      "lora_name": "Minimax_H3_Unlocked_V2.safetensors",
-      "strength_model": 0.6
+      "image": ""
     }
   },
-  "23": {
-    "class_type": "LoraLoaderModelOnly",
+  "31": {
+    "class_type": "ImageScale",
     "_meta": {
-      "title": "Mystic V4"
+      "title": "Ultimo fotogramma alla misura del primo",
+      "prunable": true
     },
     "inputs": {
-      "model": [
-        "22",
+      "image": [
+        "30",
         0
       ],
-      "lora_name": "MysticXXX_MMH3-V4.safetensors",
-      "strength_model": 0.6
+      "upscale_method": "lanczos",
+      "width": [
+        "18",
+        0
+      ],
+      "height": [
+        "18",
+        1
+      ],
+      "crop": "center"
     }
   }
 }

@@ -1,0 +1,64 @@
+{
+  "id": "flux2-klein",
+  "name": "Flux.2 Klein 9B",
+  "type": "image",
+  "description": "Flux.2 Klein 9B, veloce (4 passi): segue bene descrizioni lunghe e l'ordine delle cose, testo leggibile nell'immagine, colori esatti (anche in esadecimale), prodotti, grafica, illustrazione e foto pulite. Alternativa a Z-Image quando servono testo o composizioni precise.",
+  "resolution": {
+    "megapixels": 1,
+    "multiple": 16
+  },
+  "params": {
+    "prompt": [
+      {
+        "node": "4",
+        "input": "text"
+      }
+    ],
+    "width": [
+      {
+        "node": "7",
+        "input": "width"
+      },
+      {
+        "node": "8",
+        "input": "width"
+      }
+    ],
+    "height": [
+      {
+        "node": "7",
+        "input": "height"
+      },
+      {
+        "node": "8",
+        "input": "height"
+      }
+    ],
+    "seed": [
+      {
+        "node": "10",
+        "input": "noise_seed"
+      }
+    ]
+  },
+  "requires": [
+    {
+      "folder": "diffusion_models",
+      "file": "flux-2-klein-9b-fp8.safetensors"
+    },
+    {
+      "folder": "text_encoders",
+      "file": "qwen_3_8b_fp4mixed.safetensors"
+    },
+    {
+      "folder": "vae",
+      "file": "flux2-vae.safetensors"
+    }
+  ],
+  "nodes": [
+    "EmptyFlux2LatentImage",
+    "Flux2Scheduler",
+    "CFGGuider",
+    "ConditioningZeroOut"
+  ]
+}

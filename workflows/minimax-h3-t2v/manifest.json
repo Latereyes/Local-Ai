@@ -53,14 +53,6 @@
     {
       "folder": "loras",
       "file": "H3_VBVR_Pro_attn_only.safetensors"
-    },
-    {
-      "folder": "loras",
-      "file": "Minimax_H3_Unlocked_V2.safetensors"
-    },
-    {
-      "folder": "loras",
-      "file": "MysticXXX_MMH3-V4.safetensors"
     }
   ]
 }

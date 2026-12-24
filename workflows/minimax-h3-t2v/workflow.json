@@ -20,7 +20,7 @@
         0
       ],
       "lora_name": "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
-      "strength_model": 1
+      "strength_model": 0.5
     }
   },
   "3": {
@@ -91,11 +91,11 @@
     "class_type": "BasicScheduler",
     "inputs": {
       "model": [
-        "23",
+        "21",
         0
       ],
       "scheduler": "simple",
-      "steps": 6,
+      "steps": 12,
       "denoise": 1
     }
   },
@@ -103,7 +103,7 @@
     "class_type": "BasicGuider",
     "inputs": {
       "model": [
-        "23",
+        "21",
         0
       ],
       "conditioning": [
@@ -212,34 +212,6 @@
       ],
       "lora_name": "H3_VBVR_Pro_attn_only.safetensors",
       "strength_model": 0.8
-    }
-  },
-  "22": {
-    "class_type": "LoraLoaderModelOnly",
-    "_meta": {
-      "title": "Unlocked V2"
-    },
-    "inputs": {
-      "model": [
-        "21",
-        0
-      ],
-      "lora_name": "Minimax_H3_Unlocked_V2.safetensors",
-      "strength_model": 0.6
-    }
-  },
-  "23": {
-    "class_type": "LoraLoaderModelOnly",
-    "_meta": {
-      "title": "Mystic V4"
-    },
-    "inputs": {
-      "model": [
-        "22",
-        0
-      ],
-      "lora_name": "MysticXXX_MMH3-V4.safetensors",
-      "strength_model": 0.6
     }
   }
 }

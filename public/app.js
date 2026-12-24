@@ -768,7 +768,7 @@ async function mediaAction(btn) {
   if (act === 'continue') {
     const text = prompt('Cosa succede dopo? (facoltativo: lascia vuoto e decide l\'assistente)', '');
     if (text === null) return;
-    const secs = prompt('Quanti secondi in più? (da 2 a 10)', '5');
+    const secs = prompt('Quanti secondi in più? (da 2 a 14; in tutto al massimo 45)', '5');
     if (secs === null) return;
     return api(`/api/conversations/${cid}/messages/${msg.id}/media/${md.id}/continue`, { method: 'POST', body: { text, seconds: Number(secs) || 5, model: currentModel() } })
       .catch((e) => alert(e.message));
