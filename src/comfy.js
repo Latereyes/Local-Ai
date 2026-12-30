@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import config from './config.js';
 
-const base = config.comfy.url.replace(/\/$/, '');
-const wsUrl = base.replace(/^http/, 'ws');
+const base = () => config.comfy.url.replace(/\/$/, '');     // si può cambiare dalle Impostazioni
 const clientId = randomUUID();
 
 let ws = null;
@@ -20,15 +19,15 @@ function dispatch(promptId, evt) {
 
 function connect() {
   if (wsReady) return wsReady;
-  wsReady = new Promise((resolve, reject) => {
-    const sock = new WebSocket(`${wsUrl}/ws?clientId=${clientId}`);
+  const mine = wsReady = new Promise((resolve, reject) => {
+    const sock = new WebSocket(`${base().replace(/^http/, 'ws')}/ws?clientId=${clientId}`);
     sock.binaryType = 'arraybuffer';
     const timer = setTimeout(() => { sock.close(); reject(new Error('ComfyUI WebSocket timeout')); }, 8000);
-    sock.onopen = () => { clearTimeout(timer); ws = sock; resolve(sock); };
+    sock.onopen = () => { clearTimeout(timer); if (wsReady !== mine) return sock.close(); ws = sock; resolve(sock); };
     sock.onerror = () => {};
     sock.onclose = () => {
       clearTimeout(timer);
-      ws = null; wsReady = null;
+      if (wsReady === mine) { ws = null; wsReady = null; }
       reject(new Error('ComfyUI WebSocket chiuso'));
     };
     sock.onmessage = (msg) => {
@@ -40,8 +39,8 @@ function connect() {
       if (d.prompt_id) dispatch(d.prompt_id, { type: m.type, data: d });
     };
   });
-  wsReady.catch(() => {});
-  return wsReady;
+  mine.catch(() => {});
+  return mine;
 }
 
 // Anteprime live (latent preview) inviate come frame binari
@@ -66,8 +65,11 @@ function onBinary(buf) {
   dispatch(promptId, { type: 'preview', data: { dataUrl: `data:${mime};base64,${b64}` } });
 }
 
+/** Indirizzo cambiato: il prossimo lavoro si collega al nuovo. */
+export function reset() { ws?.close(); ws = null; wsReady = null; }
+
 async function api(path, opts = {}) {
-  const res = await fetch(base + path, {
+  const res = await fetch(base() + path, {
     ...opts,
     headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
     signal: opts.signal || AbortSignal.timeout(30000),
@@ -112,7 +114,7 @@ export async function interrupt(promptId) {
 /** Scarica un file di output da ComfyUI. */
 export async function fetchFile({ filename, subfolder = '', type = 'output' }) {
   const q = new URLSearchParams({ filename, subfolder, type });
-  const res = await fetch(`${base}/view?${q}`, { signal: AbortSignal.timeout(120000) });
+  const res = await fetch(`${base()}/view?${q}`, { signal: AbortSignal.timeout(120000) });
   if (!res.ok) throw new Error(`Download ${filename} fallito (${res.status})`);
   return Buffer.from(await res.arrayBuffer());
 }
@@ -228,7 +230,7 @@ export async function uploadImage(buffer, filename) {
   const fd = new FormData();
   fd.append('image', new Blob([buffer], { type }), filename);
   fd.append('overwrite', 'true');
-  const res = await fetch(`${base}/upload/image`, { method: 'POST', body: fd, signal: AbortSignal.timeout(60000) });
+  const res = await fetch(`${base()}/upload/image`, { method: 'POST', body: fd, signal: AbortSignal.timeout(60000) });
   if (!res.ok) throw new Error(`Upload su ComfyUI fallito (${res.status})`);
   const j = await res.json();
   return j.subfolder ? `${j.subfolder}/${j.name}` : j.name;

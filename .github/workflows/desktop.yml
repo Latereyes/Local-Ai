@@ -13,6 +13,7 @@ on:
       - "package*.json"
       - "test/missioni.test.js"
       - "test/studio.test.js"
+      - "test/settings.test.js"
       - ".github/workflows/desktop.yml"
   workflow_dispatch:
 
@@ -39,7 +40,7 @@ jobs:
 
       - name: Test su Windows
         run: |
-          node --test test/missioni.test.js test/studio.test.js
+          node --test test/missioni.test.js test/studio.test.js test/settings.test.js
           npm test --prefix desktop
 
       - name: Compilazione

@@ -11,15 +11,17 @@ import config from './config.js';
  * altrimenti aspetterebbero la GPU che teniamo noi.
  */
 const APPS = {
-  images: { ...config.studio.images, header: 'X-Immagini', name: 'Immagini locali', list: 'immagini', file: 'img' },
-  video: { ...config.studio.video, header: 'X-Video', name: 'Video locali', list: 'video', file: 'video' },
+  images: { header: 'X-Immagini', name: 'Immagini locali', list: 'immagini', file: 'img' },
+  video: { header: 'X-Video', name: 'Video locali', list: 'video', file: 'video' },
 };
 const CONFIG_MS = 5000;     // le ricette si rileggono spesso: le app le aggiornano senza riavvio
 const cache = new Map();
 const starting = new Map();
 const failed = new Map();
 
-const appOf = (kind) => { const a = APPS[kind]; if (!a) throw new Error(`App sconosciuta: ${kind}`); return a; };
+// indirizzo e cartella si leggono ogni volta: si cambiano dalle Impostazioni
+const appOf = (kind) => { const a = APPS[kind]; if (!a) throw new Error(`App sconosciuta: ${kind}`); return { ...a, ...config.studio[kind] }; };
+export function forget() { cache.clear(); failed.clear(); }
 
 async function call(kind, route, { body, raw, timeoutMs = 30000 } = {}) {
   const a = appOf(kind);
@@ -155,6 +157,6 @@ export async function createVideo({ text, seconds, quality, format, ratio, look,
 
 /** Stato per la barra dell'app desktop. */
 export async function status() {
-  const [images, video] = await Promise.all(['images', 'video'].map(async (k) => ({ up: await isUp(k), url: APPS[k].url, name: APPS[k].name, canStart: canStart(k) })));
+  const [images, video] = await Promise.all(['images', 'video'].map(async (k) => ({ up: await isUp(k), url: appOf(k).url, name: APPS[k].name, canStart: canStart(k) })));
   return { enabled: config.studio.enabled, images, video };
 }

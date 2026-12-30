@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import config from './src/config.js';
+import * as settings from './src/settings.js';      // per primo: applica gli indirizzi e i modelli scelti
 import * as auth from './src/auth.js';
 import * as store from './src/store.js';
 import * as ollama from './src/ollama.js';
@@ -26,6 +27,7 @@ import * as memory from './src/memory.js';
 import * as proposte from './src/proposte.js';
 import * as plancheck from './src/plancheck.js';
 import * as voice from './src/voice.js';
+import * as studio from './src/studio.js';
 import * as missions from './src/agents/missions.js';
 import { router as agentRoutes } from './src/agents/routes.js';
 
@@ -136,6 +138,24 @@ app.get('/api/config', wrap(async (req, res) => {
     workspace: { port: config.workspace.port, httpsPort: config.workspace.httpsPort, token: workspace.linkToken(req.user), canRun: req.user.role === 'admin' },
   });
 }));
+
+// ---- Impostazioni (indirizzi, modelli, contesto) ----
+app.get('/api/settings', auth.requireAdmin, wrap(async (req, res) => {
+  const models = await ollama.listModels().catch(() => []);
+  res.json({ ...settings.current(), models: models.map((m) => ({ name: m.name, label: m.label, size: m.size, tools: m.tools, vision: m.vision })) });
+}));
+app.put('/api/settings', auth.requireAdmin, wrap(async (req, res) => {
+  const now = settings.current().values, b = req.body || {};
+  const moves = ['ollamaUrl', 'comfyUrl', 'agentUrl'].some((k) => k in b && b[k] !== now[k]);
+  if (moves && gpu.state().active) throw httpError(409, 'C\'è un lavoro sulla GPU: cambia gli indirizzi quando ha finito, o fermalo');
+  res.json(settings.save(b));
+}));
+app.post('/api/settings/probe', auth.requireAdmin, wrap(async (req, res) => res.json(await settings.probe(req.body?.key, req.body?.value))));
+settings.bus.on('changed', (keys) => {
+  if (keys.includes('ollamaUrl')) ollama.forget();
+  if (keys.some((k) => /^(images|video)/.test(k))) studio.forget();
+  if (keys.includes('comfyUrl')) { comfy.reset(); checkAvailability(comfy.listModels, comfy.hasNode).catch(() => {}); }
+});
 
 app.post('/api/workflows/reload', auth.requireAdmin, wrap(async (req, res) => {
   loadWorkflows();

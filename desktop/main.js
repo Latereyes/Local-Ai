@@ -158,4 +158,5 @@ handle('notify', (n) => {
   win?.flashFrame(true);
 });
 handle('retry', () => { restarts = 0; return connect(); });
+handle('choose-home', () => chooseHome());
 handle('info', () => ({ version: app.getVersion(), home: settings.home, port: PORT }));

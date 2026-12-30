@@ -31,8 +31,11 @@ function show(next) {
   for (const b of $('nav').children) b.toggleAttribute('aria-current', false), b.dataset.view === next && b.setAttribute('aria-current', 'page');
   $('view-new').hidden = !(next === 'missions' && !current);
   $('view-mission').hidden = !(next === 'missions' && current);
-  $('view-frame').hidden = next === 'missions';
-  if (next !== 'missions') openFrame(next);
+  $('view-settings').hidden = next !== 'settings';
+  $('open-settings').toggleAttribute('aria-current', next === 'settings');
+  const framed = !['missions', 'settings'].includes(next);
+  $('view-frame').hidden = !framed;
+  if (framed) openFrame(next);
   renderList();
 }
 
@@ -230,6 +233,97 @@ $('team').onclick = run(async (e) => {
   if (what === 'undo' && await ask(`Tornare a prima di ${a.name}?`, 'Spariscono le sue modifiche e tutte quelle fatte dopo nella cartella. Potrai annullare dalla conversazione.', 'Torna a prima', true)) await api(`/missions/${m.id}/restore`, { to: a.id });
 });
 
+// ---- Impostazioni ----
+const ADDRESSES = [['ollamaUrl', 'Ollama', 'Fa girare i modelli di testo'], ['comfyUrl', 'ComfyUI', 'Musica, effetti e modifiche alle foto'], ['imagesUrl', 'Immagini locali', 'Crea le foto', 'imagesDir'], ['videoUrl', 'Video locali', 'Crea i video', 'videoDir']];
+const MODELS = [
+  ['orchestratorModel', 'Orchestratore', 'Propone le strade e divide il lavoro', '', 'Lo stesso di «Lettura e analisi»'],
+  ['codeModel', 'Codice e pagine', 'Agenti che programmano', 'tools'],
+  ['readModel', 'Lettura e analisi', 'Agenti che leggono e confrontano', 'tools'],
+  ['textModel', 'Testi', 'Articoli, capitoli, documenti', 'tools'],
+  ['chatModel', 'Chat', 'Modello con cui parte una chat', 'tools'],
+  ['visionModel', 'Descrizione delle immagini', 'Guarda le foto quando il modello della chat non può', 'vision'],
+  ['longModel', 'Documenti lunghi', 'Legge interi quelli oltre 30.000 token circa', '', 'Nessuno'],
+];
+let setup = null;
+const same = (a, b) => a.replace(/:latest$/, '') === b.replace(/:latest$/, '');
+
+async function openSettings() {
+  setup = await api('/settings');
+  const { values: v, defaults: d, models } = setup;
+  const info = await pc?.info().catch(() => null);
+  const gb = (n) => (n ? `, ${(n / 1e9).toFixed(1).replace('.', ',')} GB` : '');
+  const pick = ([key, name, hint, need, none]) => {
+    const fit = models.filter((m) => !need || m[need]);
+    const known = fit.some((m) => same(m.name, v[key]));
+    const options = [...(none ? [`<option value="" ${v[key] ? '' : 'selected'}>${none}</option>`] : []),
+      ...(v[key] && !known ? [`<option value="${esc(v[key])}" selected>${esc(v[key].split('/').pop())}${models.length ? ' (non installato)' : ''}</option>`] : []),
+      ...fit.map((m) => `<option value="${esc(m.name)}" ${same(m.name, v[key]) ? 'selected' : ''}>${esc(m.label)} (${esc(m.name.split('/').pop())}${gb(m.size)})</option>`)];
+    return `<label class="set"><span>${name}<small>${hint}</small></span><select name="${key}">${options.join('')}</select></label>`;
+  };
+  $('form-settings').innerHTML = `<h1>Impostazioni</h1>
+    <section><h2>Collegamenti</h2>
+      <div class="row other"><label for="other-pc">Stanno su un altro PC?</label><input id="other-pc" placeholder="Nome o indirizzo del PC"><button type="button" id="use-pc">Compila gli indirizzi</button><button type="button" id="use-here" class="plain">Sono su questo PC</button></div>
+      ${ADDRESSES.map(([key, name, hint, dir]) => `<div class="set"><label for="s-${key}">${name}<small>${hint}</small></label><div><input id="s-${key}" name="${key}" value="${esc(v[key])}" placeholder="${esc(d[key])}" spellcheck="false"><small class="probe" id="p-${key}" role="status"></small>
+        ${dir ? `<label class="dir">Cartella, per accenderla da qui<input name="${dir}" value="${esc(v[dir])}" placeholder="${esc(d[dir])}" spellcheck="false"></label>` : ''}</div></div>`).join('')}
+    </section>
+    <section><h2>Modelli</h2>${models.length ? '' : '<p class="error">Ollama non risponde: l\'elenco dei modelli compare quando è collegato e salvi.</p>'}${MODELS.map(pick).join('')}
+      <p class="note">I modelli di foto e video si scelgono dentro Immagini locali e Video locali. I workflow di ComfyUI rimasti a LocalAI sono in Chat, Impostazioni.</p></section>
+    <section><h2>Memoria della GPU</h2>
+      <label class="set"><span>Contesto, in token<small>Vale per i modelli che non lo fissano da soli. Più è alto, più memoria usa.</small></span><input name="context" type="number" min="2048" max="1048576" value="${v.context}"></label>
+      <label class="set"><span>Agenti che pensano insieme<small>Più di 1 richiede OLLAMA_NUM_PARALLEL e memoria libera</small></span><input name="slots" type="number" min="1" max="8" value="${v.slots}"></label></section>
+    <details><summary>Altri collegamenti</summary>
+      <label class="set"><span>Agent del PC<small>Divide la GPU con le altre app</small></span><input name="agentUrl" value="${esc(v.agentUrl)}" placeholder="${esc(d.agentUrl)}" spellcheck="false"></label>
+      <label class="set"><span>Voce<small>Riconoscimento e sintesi vocale</small></span><input name="voiceUrl" value="${esc(v.voiceUrl)}" placeholder="${esc(d.voiceUrl)}" spellcheck="false"></label></details>
+    ${info ? `<section><h2>Dati</h2><div class="set"><span>Cartella dei dati<small>${esc(info.home)}</small></span><div><button type="button" id="choose-home">Cambia cartella</button><small>LocalAI si riavvia.</small></div></div></section>` : ''}
+    <div class="save"><button class="primary">Salva</button><button type="button" id="reset-settings" class="plain">Torna ai predefiniti</button><span id="settings-note" role="status"></span></div>`;
+  for (const [key] of ADDRESSES) probe(key);
+}
+async function probe(key) {
+  const input = $(`s-${key}`), out = $(`p-${key}`), value = input.value.trim() || input.placeholder;
+  out.className = 'probe'; out.textContent = 'Provo…';
+  const r = await api('/settings/probe', { key, value }).catch((e) => ({ ok: false, text: e.message }));
+  if (!input.isConnected || (input.value.trim() || input.placeholder) !== value) return;
+  out.textContent = r.ok ? `Collegato: ${r.text}` : r.text;
+  out.classList.add(r.ok ? 'good' : 'bad');
+}
+function fillPc(host) {
+  for (const [key] of ADDRESSES) {
+    const u = new URL(setup.defaults[key]);
+    if (host) u.hostname = host;
+    $(`s-${key}`).value = u.origin;
+    probe(key);
+  }
+  $('settings-note').textContent = 'Da salvare';
+}
+async function saveSettings(patch) {
+  await api('/settings', patch, 'PUT');
+  studio = null;
+  for (const f of document.querySelectorAll('#view-frame iframe')) f.remove();     // si riaprono con gli indirizzi e i modelli nuovi
+  await openSettings();
+  $('settings-note').textContent = 'Salvato, vale da subito';
+  services();
+}
+$('open-settings').onclick = run(async () => { await openSettings(); show('settings'); });
+$('form-settings').onsubmit = run(async (e) => {
+  e.preventDefault();
+  // ciò che è uguale al predefinito non si salva: seguirà quello nuovo se un giorno cambia
+  const patch = {};
+  for (const [k, value] of new FormData(e.target)) patch[k] = String(value).trim() === String(setup.defaults[k]) ? null : String(value).trim();
+  await saveSettings(patch);
+});
+$('form-settings').onchange = (e) => { $('settings-note').textContent = e.target.name ? 'Da salvare' : ''; if (ADDRESSES.some(([k]) => k === e.target.name)) probe(e.target.name); };
+$('form-settings').onkeydown = (e) => { if (e.target.id === 'other-pc' && e.key === 'Enter') { e.preventDefault(); $('use-pc').click(); } };
+$('form-settings').onclick = run(async (e) => {
+  if (e.target.id === 'use-pc') {
+    const host = $('other-pc').value.trim().replace(/^https?:\/\//, '').replace(/[:/].*$/, '');
+    if (!/^[\w.-]+$/.test(host)) throw new Error('Scrivi il nome del PC, per esempio latereyes-pc');
+    fillPc(host);
+  }
+  if (e.target.id === 'use-here') fillPc('');
+  if (e.target.id === 'choose-home') await pc.chooseHome();
+  if (e.target.id === 'reset-settings' && await ask('Tornare ai predefiniti?', 'Indirizzi, modelli e contesto tornano quelli di partenza. I dati restano.', 'Torna ai predefiniti', true)) await saveSettings(Object.fromEntries(Object.keys(setup.values).map((k) => [k, null])));
+});
+
 // ---- Eventi dal motore ----
 let frame = 0;
 const soon = () => { frame ||= requestAnimationFrame(() => { frame = 0; renderList(); render(); }); };
@@ -275,4 +369,4 @@ pc?.onOpenMission(run((id) => id && open(id)));
 
 const me = await fetch('/api/auth/me');
 if (!me.ok) location.href = '/';       // aperta da un browser senza accesso: prima si entra dalla web app
-else { await run(refresh)(); listen(); services(); setInterval(services, 20000); }
+else { $('open-settings').hidden = (await me.json()).user.role !== 'admin'; await run(refresh)(); listen(); services(); setInterval(services, 20000); }

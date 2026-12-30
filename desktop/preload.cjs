@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('desktop', {
   openFolder: (p) => ipcRenderer.invoke('open-folder', p),
   notify: (n) => ipcRenderer.invoke('notify', n),
   retry: () => ipcRenderer.invoke('retry'),
+  chooseHome: () => ipcRenderer.invoke('choose-home'),
   info: () => ipcRenderer.invoke('info'),
   onOpenMission: (fn) => ipcRenderer.on('open-mission', (e, id) => fn(id)),
 });

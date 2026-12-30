@@ -11,6 +11,12 @@ L'app (cartella `desktop/`, Electron) è il modo principale di usare LocalAI sul
 - **Prima di aprirla** chiudi il LocalAI avviato con `start.bat` o dal PC Remoto: usano la stessa porta 3000. Se è già acceso ed è di questa versione, l'app si collega a quello.
 - Chiudendo la finestra resta accesa per telefono e agenti; si spegne da *Esci* sull'icona. Entra da sola come amministratore con `data/desktop.key`, accettata soltanto da questo PC.
 
+### Impostazioni
+
+*Impostazioni*, in basso a sinistra nell'app (solo amministratore): indirizzi di Ollama, ComfyUI, Immagini locali e Video locali con la prova del collegamento, modello per ogni tipo di lavoro, contesto, agenti insieme, cartella dei dati. Valgono subito, senza riavvio, e stanno in `data/impostazioni.json` (`src/settings.js`); vincono sulle variabili d'ambiente. I campi non cambiati seguono `src/config.js`.
+
+Se Ollama e ComfyUI stanno su un altro PC devono accettare collegamenti dalla rete: `OLLAMA_HOST=0.0.0.0` per Ollama, `--listen` per ComfyUI. Fallo solo su una rete fidata: nessuno dei due chiede una password.
+
 ### Missioni: orchestratore e agenti
 
 1. Scrivi l'obiettivo e scegli una cartella del PC, oppure lasciane creare una nuova.
