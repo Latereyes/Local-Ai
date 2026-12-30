@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <title>LocalAI</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar">
+    <strong>LocalAI</strong>
+    <span id="gpu" class="gpu">GPU libera</span>
+  </header>
+  <aside class="rail">
+    <nav id="nav">
+      <button data-view="missions">Missioni</button>
+      <button data-view="chat">Chat</button>
+      <button data-view="images">Immagini</button>
+      <button data-view="video">Video</button>
+    </nav>
+    <button id="new" class="new">Nuova missione</button>
+    <div id="list" class="list"></div>
+    <div id="services" class="services"></div>
+    <button id="open-settings" class="plain settings-link" hidden>Impostazioni</button>
+  </aside>
+  <main id="main">
+    <section id="view-new" class="view start" hidden>
+      <form id="form-new">
+        <h1>Che cosa vuoi ottenere?</h1>
+        <textarea id="goal" rows="5" placeholder="Scrivi l'obiettivo, non i passaggi: le strade per arrivarci te le propone l'orchestratore."></textarea>
+        <div class="field">
+          <span id="folder-label">Cartella nuova nella tua area di lavoro</span>
+          <button type="button" id="pick">Scegli una cartella del PC</button>
+          <button type="button" id="unpick" hidden>Usa una cartella nuova</button>
+        </div>
+        <label class="check"><input type="checkbox" id="auto"> <span>Scegli tu la strada<small>L'orchestratore parte subito con quella che ritiene migliore.</small></span></label>
+        <p id="new-error" class="error" hidden></p>
+        <button class="primary" id="go">Inizia</button>
+      </form>
+    </section>
+    <section id="view-mission" class="view mission" hidden>
+      <div class="talk">
+        <div id="head" class="head"></div>
+        <div id="messages" class="messages"></div>
+        <div id="approvals" class="approvals"></div>
+        <form id="composer" class="composer">
+          <textarea id="text" rows="1" placeholder="Scrivi all'orchestratore"></textarea>
+          <button class="primary">Invia</button>
+        </form>
+      </div>
+      <aside id="team" class="team"></aside>
+    </section>
+    <section id="view-settings" class="view settings" hidden><form id="form-settings"></form></section>
+    <section id="view-frame" class="view frame" hidden><div id="frame-off" class="off" hidden></div></section>
+  </main>
+  <dialog id="dialog"></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="/vendor/marked.umd.js"></script>
+  <script src="/vendor/purify.min.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

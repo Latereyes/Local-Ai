@@ -138,6 +138,25 @@ export default {
     longMinChars: Number(env.DOC_LONG_MIN_CHARS || 90000),
   },
 
+  // «Immagini locali» e «Video locali»: le due app di Andrea in C:\\AI. LocalAI le usa dal vivo con le loro API (src/studio.js),
+  // senza copiarne ricette o modelli: quando si aggiornano loro, si aggiorna anche lui. STUDIO=0 torna ai workflow interni.
+  studio: {
+    enabled: env.STUDIO !== '0',
+    images: { url: (env.IMMAGINI_URL || 'http://127.0.0.1:8891').replace(/\/$/, ''), dir: env.IMMAGINI_DIR || 'C:\\AI\\IMMAGINI LOCALI' },
+    video: { url: (env.VIDEO_URL || 'http://127.0.0.1:8893').replace(/\/$/, ''), dir: env.VIDEO_DIR || 'C:\\AI\\VIDEO LOCALI' },
+  },
+
+  // Missioni: orchestratore e agenti separati (src/agents)
+  agents: {
+    orchestratorModel: env.ORCHESTRATOR_MODEL || '',          // vuoto = Gemma 26B (config.projects.models.read)
+    // richieste contemporanee allo stesso modello: più di 1 solo se OLLAMA_NUM_PARALLEL lo permette (più VRAM per il contesto)
+    slots: Math.max(1, Number(env.AGENT_SLOTS || 1)),
+    maxRounds: Number(env.AGENT_MAX_ROUNDS || 60),
+    maxAgents: Number(env.AGENT_MAX_AGENTS || 24),            // agenti per missione, in tutto
+    maxReviews: Number(env.AGENT_MAX_REVIEWS || 8),           // giri dell'orchestratore senza un messaggio dell'utente
+    checkAttempts: Number(env.AGENT_CHECK_ATTEMPTS || 3),
+  },
+
   // Conversazione a voce: servizio locale con riconoscimento e sintesi vocale (voice/server.py, vedi README).
   // VOICE_URL vuoto la spegne. Voce e lingua predefinite si possono cambiare dal menu della modalità voce.
   voice: {
@@ -166,6 +185,12 @@ export default {
     sessions: path.join(dataDir, 'sessions.json'),
     public: path.join(root, 'public'),
     projects: path.join(dataDir, 'projects'),
+    // missioni degli agenti, la loro storia git (separata da quella dell'utente) e le copie di lavoro
+    missions: path.join(dataDir, 'missions'),
+    // chiave con cui l'app desktop entra senza password (la legge dal disco, vedi auth.desktopLogin)
+    desktopKey: path.join(dataDir, 'desktop.key'),
+    // installazione con i dati e il servizio voce, quando il programma sta altrove (app desktop)
+    voice: env.VOICE_DIR ? path.resolve(env.VOICE_DIR) : path.join(root, 'voice'),
     // Memoria (note dell'utente usate nelle risposte): un database SQLite
     memory: path.join(dataDir, 'memory.sqlite'),
     workspace: env.WORKSPACE_DIR ? path.resolve(env.WORKSPACE_DIR) : path.join(root, 'workspace'),

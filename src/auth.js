@@ -103,6 +103,27 @@ export function login(username, password, ip) {
   return { token, user: u };
 }
 
+// ---- App desktop: entra senza password con una chiave che sta solo sul disco del PC ----
+/** Chiave dell'app desktop (creata se manca). Chi può leggere data/ può già leggere tutto il resto. */
+export function desktopKey() {
+  try { const k = fs.readFileSync(config.paths.desktopKey, 'utf8').trim(); if (k.length >= 32) return k; } catch {}
+  const k = randomBytes(32).toString('hex');
+  fs.writeFileSync(config.paths.desktopKey, k, { mode: 0o600 });
+  return k;
+}
+/** Sessione dell'amministratore per l'app desktop: solo da questo PC e solo con la chiave giusta. */
+export function desktopLogin(key, ip) {
+  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip)) throw httpError(403, 'Solo dal PC di LocalAI');
+  const a = createHash('sha256').update(String(key || '')).digest();
+  const b = createHash('sha256').update(desktopKey()).digest();
+  if (!timingSafeEqual(a, b)) throw httpError(401, 'Chiave dell\'app desktop non valida');
+  const u = adminUser();
+  const token = randomBytes(32).toString('base64url');
+  sessions[tokenHash(token)] = { userId: u.id, expires: Date.now() + SESSION_DAYS * 86400_000, desktop: true };
+  saveSessions();
+  return { token, user: u };
+}
+
 export function logout(token) {
   if (!token) return;
   delete sessions[tokenHash(token)];
@@ -181,7 +202,7 @@ export function session(req, res, next) {
   const s = token && sessions[tokenHash(token)];
   if (s && s.expires > Date.now()) {
     const u = getUser(s.userId);
-    if (u) { req.user = u; req.token = token; }
+    if (u) { req.user = u; req.token = token; req.desktop = !!s.desktop; }
   } else if (s) {
     delete sessions[tokenHash(token)];
     saveSessions();
@@ -192,7 +213,7 @@ export function session(req, res, next) {
 /** Richiede un utente autenticato che abbia già scelto la propria password. */
 export function requireUser(req, res, next) {
   if (!req.user) return res.status(401).json({ error: 'Accesso richiesto', code: 'auth_required' });
-  if (req.user.mustChangePassword) return res.status(403).json({ error: 'Devi prima cambiare la password', code: 'password_change_required' });
+  if (req.user.mustChangePassword && !req.desktop) return res.status(403).json({ error: 'Devi prima cambiare la password', code: 'password_change_required' });
   next();
 }
 

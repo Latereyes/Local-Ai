@@ -1,9 +1,9 @@
 import config from './config.js';
 
-const base = config.ollama.url.replace(/\/$/, '');
+const base = () => config.ollama.url.replace(/\/$/, '');     // si può cambiare dalle Impostazioni
 
 async function api(path, body, { timeout = 15000 } = {}) {
-  const res = await fetch(base + path, {
+  const res = await fetch(base() + path, {
     method: body ? 'POST' : 'GET',
     headers: { 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
@@ -27,6 +27,9 @@ async function show(model) {
   }
   return shown.get(model);
 }
+
+/** Indirizzo cambiato: i modelli dell'altro Ollama possono avere lo stesso nome e parametri diversi. */
+export function forget() { shown.clear(); healthy.clear(); }
 
 /** Capacità dichiarate dal modello (es. 'vision' se può ricevere immagini). */
 export async function capabilities(model) {
@@ -98,7 +101,7 @@ export async function unloadAll({ timeoutMs = 15000 } = {}) {
  * Restituisce il messaggio completo.
  */
 export async function chat({ model, messages, tools, think = false, options = {}, signal, onChunk = () => {} }) {
-  const res = await fetch(base + '/api/chat', {
+  const res = await fetch(base() + '/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     signal,

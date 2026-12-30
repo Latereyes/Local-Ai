@@ -3,6 +3,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import config from './config.js';
 import * as comfy from './comfy.js';
+import * as studio from './studio.js';
 import * as store from './store.js';
 import { gpu } from './gpu.js';
 import { getWorkflow, buildGraph } from './workflows.js';
@@ -38,6 +39,28 @@ export function emitMedia(conv, msg, media) {
   emit(conv.id, { type: 'media', messageId: msg.id, media: { ...media, url: mediaUrl(media.file) } });
 }
 
+/** Lavoro per «Immagini locali» o «Video locali»: la GPU se la chiedono loro, qui si aspetta soltanto. */
+async function runStudio(conv, msg, media, signal) {
+  const read = (f) => fs.readFile(path.join(config.paths.media, f));
+  const opts = {
+    signal,
+    onProgress: (p) => {
+      if (media.status !== 'running') { media.status = 'running'; media.startedAt = Date.now(); emitMedia(conv, msg, media); }
+      emit(conv.id, { type: 'progress', mediaId: media.id, ...(p.max ? { value: p.value, max: p.max } : {}), phase: p.phase });
+    },
+  };
+  const ratio = media.width / media.height;
+  const [out] = media.studio === 'images'
+    ? await studio.createImage({ text: media.studioText, ratio, seed: media.studioFix ? undefined : media.seed, fixId: media.studioFix }, opts)
+    : await studio.createVideo({ text: media.studioText, ratio: media.sourceFile ? undefined : ratio, seconds: media.seconds, seed: media.seed,
+      first: media.sourceFile ? await read(media.sourceFile) : undefined, last: media.extraSources?.[0] ? await read(media.extraSources[0]) : undefined }, opts);
+  const name = `${conv.ownerId}/${media.id}${path.extname(out.file || '') || (media.studio === 'images' ? '.png' : '.mp4')}`;
+  const buf = await studio.fetchFile(media.studio, out.id);
+  await fs.mkdir(path.join(config.paths.media, conv.ownerId), { recursive: true });
+  await fs.writeFile(path.join(config.paths.media, name), buf);
+  Object.assign(media, { file: name, status: 'done', finishedAt: Date.now(), studioId: out.id, prompt: out.prompt || media.studioText, width: out.w || media.width, height: out.h || media.height });
+}
+
 /** Mette in coda la generazione di un media già preparato (prompt pronto). */
 export function enqueue(conv, msg, media) {
   const ac = new AbortController();
@@ -45,12 +68,22 @@ export function enqueue(conv, msg, media) {
   media.status = 'queued';
   emitMedia(conv, msg, media);
   store.save(conv);
+  const settle = (job) => job.catch((e) => {
+    media.status = e.aborted || ac.signal.aborted ? 'cancelled' : 'error';
+    media.error = media.status === 'cancelled' ? null : e.message;
+    if (media.status === 'error') console.error(`[job ${media.id}]`, e.message);
+  }).finally(() => {
+    controllers.delete(media.id);
+    emitMedia(conv, msg, media);
+    store.save(conv, { touch: false });
+  });
+  if (media.studio) return settle(runStudio(conv, msg, media, ac.signal));
 
   // un pezzo che continua un video usa il workflow image to video (il grafo lo cambia videochain.js)
   const w = getWorkflow(media.workflow, media.type, media.mode === 'continue' ? 'img2video' : media.mode);
   const label = media.type === 'video' ? 'Generazione video' : media.type === 'audio' ? (media.mode === 'sfx' ? 'Generazione effetto sonoro' : 'Generazione musica') : 'Generazione immagine';
 
-  return gpu.run('comfy', label, async () => {
+  return settle(gpu.run('comfy', label, async () => {
     if (ac.signal.aborted) throw Object.assign(new Error('Annullato'), { aborted: true });
     media.status = 'running';
     media.startedAt = Date.now();
@@ -117,15 +150,7 @@ export function enqueue(conv, msg, media) {
     media.file = name;
     media.status = 'done';
     media.finishedAt = Date.now();
-  }, { priority: 'normal' }).catch((e) => {
-    media.status = e.aborted || ac.signal.aborted ? 'cancelled' : 'error';
-    media.error = media.status === 'cancelled' ? null : e.message;
-    if (media.status === 'error') console.error(`[job ${media.id}]`, e.message);
-  }).finally(() => {
-    controllers.delete(media.id);
-    emitMedia(conv, msg, media);
-    store.save(conv, { touch: false });
-  });
+  }, { priority: 'normal' }));
 }
 
 export function cancel(mediaId) {

@@ -46,3 +46,6 @@ workspace/
 voice/.venv/
 voice/voci/
 voice/modelli/
+
+# App desktop: pacchetti compilati
+desktop/dist/
