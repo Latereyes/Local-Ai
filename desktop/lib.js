@@ -17,4 +17,7 @@ export function coreEnv(env, { home, port, version }) {
 }
 
 export function isAppUrl(url, base) { try { return new URL(url).origin === new URL(base).origin; } catch { return false; } }
-export const tail = (log, n = 12) => log.slice(-n).join('\n');
+export function tail(log, n = 12) {
+  const end = log.slice(-n), cause = log.slice(0, -n).findLast((l) => /^\w*Error\b/.test(l.trim()));   // la riga che dice che cosa è successo
+  return [...(cause ? [cause] : []), ...end].join('\n');
+}

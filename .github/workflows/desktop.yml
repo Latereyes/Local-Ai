@@ -47,11 +47,15 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
-      - name: L'app compilata si accende e serve la pagina
+      # Installata davvero e fuori dal repository: da desktop/dist il motore troverebbe i node_modules del repo.
+      - name: L'app installata si accende e serve la pagina
         shell: pwsh
         run: |
           $env:PORT = "3900"; $env:WORKSPACE_PORT = "3901"; $env:VOICE_URL = ""
-          $p = Start-Process desktop/dist/win-unpacked/LocalAI.exe -ArgumentList "--nascosta" -PassThru
+          $dir = "$env:RUNNER_TEMP\LocalAI-installata"
+          $s = Start-Process desktop/dist/LocalAI-Setup.exe -ArgumentList "/S", "/D=$dir" -PassThru -Wait
+          if ($s.ExitCode -ne 0) { throw "Installazione fallita: $($s.ExitCode)" }
+          $p = Start-Process "$dir\LocalAI.exe" -ArgumentList "--nascosta" -PassThru
           $ok = $false
           foreach ($i in 1..60) {
             Start-Sleep 1
