@@ -2,7 +2,37 @@
 
 Assistente AI locale in stile Gemini/Claude: chat con **Gemma** (Ollama) che, su richiesta, genera **immagini e video** con **ComfyUI**. Ollama e ComfyUI condividono la stessa GPU (RTX 4070 Ti Super, 16 GB) e si alternano automaticamente.
 
-## Avvio
+## App desktop per Windows
+
+L'app (cartella `desktop/`, Electron) è il modo principale di usare LocalAI sul PC. La web app resta per il telefono ed è servita dallo stesso motore, che gira dentro l'app: non servono Node né finestre nere.
+
+- **Installare**: scarica `LocalAI-Setup.exe` dalle Release (`desktop-latest` da main, `desktop-prova` dagli altri branch). Non è firmato: Windows può mostrare un avviso, *Ulteriori informazioni → Esegui comunque*.
+- **Dati**: se in `Documenti\LocalAI` c'è già LocalAI, l'app usa la stessa cartella (`data`, `workspace`, voce). Si cambia dall'icona vicino all'orologio, *Cartella dei dati*.
+- **Prima di aprirla** chiudi il LocalAI avviato con `start.bat` o dal PC Remoto: usano la stessa porta 3000. Se è già acceso ed è di questa versione, l'app si collega a quello.
+- Chiudendo la finestra resta accesa per telefono e agenti; si spegne da *Esci* sull'icona. Entra da sola come amministratore con `data/desktop.key`, accettata soltanto da questo PC.
+
+### Missioni: orchestratore e agenti
+
+1. Scrivi l'obiettivo e scegli una cartella del PC, oppure lasciane creare una nuova.
+2. L'orchestratore (Gemma 26B) propone 3-4 strade diverse, almeno una fuori dagli schemi, e ne consiglia una. Scegli, rispondi con parole tue, oppure spunta «Scegli tu la strada».
+3. Divide il lavoro tra agenti separati. Ognuno ha il suo contesto, il modello adatto (Qwen Coder per il codice) e una **copia di lavoro** della cartella. Quando i controlli passano (test, pagina aperta nel browser) i suoi file si uniscono alla cartella vera; se due agenti hanno toccato le stesse righe, il secondo risolve il conflitto nella sua copia.
+4. A lavoro finito, o quando qualcosa non riesce, l'orchestratore rilegge i risultati e decide se chiudere, aggiungere agenti o cambiare strada.
+
+Si può scrivere all'orchestratore o a un singolo agente mentre lavora, mettere in pausa, vedere le modifiche e tornare a prima di un agente o della missione. I comandi insoliti aspettano il tuo permesso. La storia sta in `data/missions`, separata dall'eventuale `.git` del progetto, che non viene toccato.
+
+Nei 16 GB sta un modello alla volta: gli agenti si alternano sulla GPU una risposta per volta, mentre comandi, test e ricerche girano in parallelo. `AGENT_SLOTS` (default 1) permette più risposte insieme dello stesso modello, se `OLLAMA_NUM_PARALLEL` e la VRAM lo consentono. `ORCHESTRATOR_MODEL` cambia il modello dell'orchestratore.
+
+### Immagini locali e Video locali
+
+Foto e video li fanno direttamente le due app in `C:\AI\IMMAGINI LOCALI` (porta 8891) e `C:\AI\VIDEO LOCALI` (porta 8893). LocalAI non ne copia niente: legge stili, formati e qualità dalle loro API ogni volta, quindi un aggiornamento fatto lì vale subito anche qui. Se sono spente le accende con il loro `avvia.bat`.
+
+- Nell'app desktop sono le viste *Immagini* e *Video*, con la loro pagina vera.
+- In chat e nelle missioni ci passano le foto nuove, i video fino a 15 s (anche da una o due immagini) e le correzioni di foto nate lì.
+- Restano ai workflow interni: foto allegate da modificare, stessa persona in un'altra scena, due persone, ingrandimenti, video in più pezzi, musica, e i lavori con un modello scelto a mano. Gli stessi workflow fanno da riserva se le app non si accendono.
+
+Variabili: `STUDIO=0` le ignora; `IMMAGINI_URL`, `IMMAGINI_DIR`, `VIDEO_URL`, `VIDEO_DIR` se cambiano posto. Codice in `src/studio.js` e `src/agents/`.
+
+## Avvio senza app desktop
 
 ```bash
 npm install

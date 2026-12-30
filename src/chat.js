@@ -3,6 +3,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import config from './config.js';
 import * as ollama from './ollama.js';
+import * as studio from './studio.js';
 import * as store from './store.js';
 import { gpu } from './gpu.js';
 import { emit, emitMedia, enqueue, describeImage, mediaUrl } from './jobs.js';
@@ -1038,6 +1039,26 @@ function mediaFromCall(call, callIndex, opts, conv) {
   return segs?.length > 1 ? addParts(all[0], segs, getWorkflow(null, 'video', 'img2video'), { newId: store.newId, seed: randomSeed }) : all;
 }
 
+/**
+ * Sceglie i media da far creare a «Immagini locali» e «Video locali» (src/studio.js): foto e video nuovi, video da una o due
+ * immagini, correzioni di un'immagine nata lì. Restano ai workflow interni quello che le app non fanno (due persone, stessa
+ * persona da foto allegata, ingrandimenti, video in più pezzi) e i lavori con un modello scelto a mano dal menu.
+ */
+export async function assignStudio(conv, media, opts, text) {
+  const free = (type) => { const v = type === 'image' ? opts.imageModel : opts.videoModel; return !v || v === 'auto'; };
+  const born = (file) => file && conv.messages.flatMap((m) => m.media || []).find((x) => x.file === file && x.studio === 'images')?.studioId;
+  const want = media.filter((md) => !md.part && free(md.type) && (
+    (md.type === 'image' && (md.mode === 'text2img' || (['edit', 'img2img'].includes(md.mode) && !md.extraSources?.length && born(md.sourceFile))))
+    || (md.type === 'video' && ['text2video', 'img2video'].includes(md.mode))));
+  const up = {};
+  for (const md of want) {
+    const kind = md.type === 'video' ? 'video' : 'images';
+    up[kind] ??= await studio.ensure(kind).catch(() => false);
+    if (!up[kind]) continue;
+    Object.assign(md, { studio: kind, workflowName: kind === 'video' ? 'Video locali' : 'Immagini locali', studioFix: kind === 'images' ? born(md.sourceFile) : undefined, studioText: md.description || text });
+  }
+}
+
 const parseArgs = (a) => {
   if (typeof a !== 'string') return a || {};
   try { return JSON.parse(a); } catch { return {}; }
@@ -1654,6 +1675,8 @@ ${mem.text}`;
           calls = [{ function: { name, arguments: { description: text } } }];
         }
         calls.forEach((call, i) => msg.media.push(...mediaFromCall(call, i, opts, conv)));
+        // «Immagini locali» e «Video locali» accese: il lavoro va a loro, che scrivono anche il prompt con le loro ricette
+        await assignStudio(conv, msg.media, opts, text);
         for (const md of msg.media) emitMedia(conv, msg, md);
 
         if (isFirst && !projectTask && !opts.auto) {
@@ -1669,7 +1692,7 @@ ${mem.text}`;
         // Riscrittura dei prompt (una volta per chiamata, condivisa tra le varianti)
         const byCall = new Map();
         for (const md of msg.media) {
-          if (md.mode === 'upscale') continue; // nessun prompt da scrivere
+          if (md.mode === 'upscale' || md.studio) continue; // nessun prompt da scrivere
           // i pezzi di un video lungo hanno ognuno il suo prompt (ognuno racconta i secondi successivi)
           const key = md.part ? `${md.callIndex}-${md.part.index}` : md.callIndex;
           if (!byCall.has(key)) byCall.set(key, await engineerPrompt(conv, msg, md, text, model, ac.signal, vision));
@@ -1825,6 +1848,7 @@ export function regenerate(conv, messageId, mediaId, { prompt } = {}) {
     status: 'queued', error: null, file: null,
     createdAt: Date.now(), startedAt: null, finishedAt: null,
   };
+  if (media.studio) { delete media.studioId; if (prompt && String(prompt).trim()) media.studioText = media.prompt; }
   msg.media.push(media);
   enqueue(conv, msg, media);
   return media;

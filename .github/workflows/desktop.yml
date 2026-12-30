@@ -1,0 +1,81 @@
+# Compila l'app desktop per Windows (cartella desktop/ più il motore) e la pubblica tra le Release:
+# da main in «desktop-latest», dagli altri branch nella pre-release «desktop-prova».
+name: App desktop
+
+on:
+  push:
+    paths:
+      - "desktop/**"
+      - "src/**"
+      - "public/**"
+      - "workflows/**"
+      - "server.js"
+      - "package*.json"
+      - "test/missioni.test.js"
+      - "test/studio.test.js"
+      - ".github/workflows/desktop.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Dipendenze
+        run: |
+          npm ci --omit=dev
+          npm ci --prefix desktop
+
+      - name: Test su Windows
+        run: |
+          node --test test/missioni.test.js test/studio.test.js
+          npm test --prefix desktop
+
+      - name: Compilazione
+        run: npm run dist --prefix desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: L'app compilata si accende e serve la pagina
+        shell: pwsh
+        run: |
+          $env:PORT = "3900"; $env:WORKSPACE_PORT = "3901"; $env:VOICE_URL = ""
+          $p = Start-Process desktop/dist/win-unpacked/LocalAI.exe -ArgumentList "--nascosta" -PassThru
+          $ok = $false
+          foreach ($i in 1..60) {
+            Start-Sleep 1
+            try { if ((Invoke-RestMethod http://127.0.0.1:3900/api/desktop).app -eq "localai" -and (Invoke-WebRequest http://127.0.0.1:3900/desktop/).StatusCode -eq 200) { $ok = $true; break } } catch {}
+          }
+          taskkill /PID $p.Id /T /F | Out-Null
+          if (-not $ok) { throw "L'app non si è accesa" }
+          exit 0
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LocalAI-Setup
+          path: desktop/dist/LocalAI-Setup.exe
+
+      - name: Pubblica nelle Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${GITHUB_REF_NAME}" = "main" ]; then
+            TAG=desktop-latest; TITLE="App desktop (ultima versione)"; EXTRA=""
+          else
+            TAG=desktop-prova; TITLE="App desktop (prova dal branch ${GITHUB_REF_NAME})"; EXTRA="--prerelease"
+          fi
+          NOTES="Build ${GITHUB_RUN_NUMBER} dal commit ${GITHUB_SHA::7} (${GITHUB_REF_NAME}). Chiudi il LocalAI già acceso, poi installa LocalAI-Setup.exe."
+          gh release delete "$TAG" --cleanup-tag --yes || true
+          gh release create "$TAG" desktop/dist/LocalAI-Setup.exe --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES" $EXTRA

@@ -90,7 +90,7 @@ export async function start() {
   if (!config.voice.url || child) return;
   const url = new URL(config.voice.url);
   if (!['127.0.0.1', 'localhost'].includes(url.hostname)) return;
-  const dir = path.join(config.root, 'voice');
+  const dir = config.paths.voice;
   const py = path.join(dir, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
   if (!fs.existsSync(py) || await status({ fresh: true })) return;
   child = spawn(py, ['server.py', '--port', url.port || '8190'], { cwd: dir, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });

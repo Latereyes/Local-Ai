@@ -1,0 +1,70 @@
+{
+  "name": "localai-desktop",
+  "productName": "LocalAI",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "description": "LocalAI per Windows: finestra, orchestratore e agenti locali",
+  "author": "Latereyes",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "it.latereyes.localai",
+    "productName": "LocalAI",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "lib.js",
+      "preload.cjs",
+      "attesa.html",
+      "icon.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "..",
+        "to": "core",
+        "filter": [
+          "server.js",
+          "package.json",
+          "src/**",
+          "public/**",
+          "workflows/**",
+          "tools/**",
+          "node_modules/**",
+          "!node_modules/.cache/**"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.png",
+      "artifactName": "LocalAI-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "language": "1040"
+    }
+  }
+}

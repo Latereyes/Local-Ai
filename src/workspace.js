@@ -41,6 +41,8 @@ export const safeFolder = (s) => {
  * così i task di un progetto vedono e scrivono solo lì dentro.
  */
 export function userRoot(user) {
+  // agenti delle missioni: la radice è la loro copia di lavoro, una cartella assoluta scelta da LocalAI (src/agents)
+  if (user.root) { fs.mkdirSync(user.root, { recursive: true }); return user.root; }
   const base = path.join(ROOT, slug(user.username));
   const sub = user.project ? safeFolder(user.project) : '';
   if (user.project && !sub) throw new WorkspaceError('Nome del progetto non valido');
@@ -145,6 +147,7 @@ const KEEP_BACKUPS = 5;
 
 /** Cartella delle copie di un file (fuori dalla cartella di lavoro: test, librerie e storia non le vedono). */
 function backupDir(user, r) {
+  if (user.root) return path.join(BACKUPS, '_agenti', path.basename(user.root), ...r.split('/'));
   const sub = user.project ? safeFolder(user.project) : '';
   return path.join(BACKUPS, slug(user.username), sub ? folderName(sub) || '_' : '_', ...r.split('/'));
 }

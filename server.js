@@ -26,6 +26,8 @@ import * as memory from './src/memory.js';
 import * as proposte from './src/proposte.js';
 import * as plancheck from './src/plancheck.js';
 import * as voice from './src/voice.js';
+import * as missions from './src/agents/missions.js';
+import { router as agentRoutes } from './src/agents/routes.js';
 
 // Un errore fuori da ogni richiesta non deve chiudere LocalAI (e con lui la coda dei progetti): si scrive in
 // data/errori.log e si va avanti. Prova torrent-cli del 2026-10-19: un assert di undici chiudeva tutto senza traccia.
@@ -76,6 +78,14 @@ app.post('/api/auth/login', wrap(async (req, res) => {
   res.json({ user: auth.publicUser(user) });
 }));
 
+// App desktop: riconosce un LocalAI già acceso e ci entra con la chiave che sta sul disco del PC
+app.get('/api/desktop', (req, res) => res.json({ app: 'localai', desktop: 1 }));
+app.post('/api/auth/desktop', wrap(async (req, res) => {
+  const { token, user } = auth.desktopLogin(req.body?.key, req.socket.remoteAddress);
+  auth.setSessionCookie(res, token);
+  res.json({ user: auth.publicUser(user) });
+}));
+
 app.post('/api/auth/logout', (req, res) => {
   auth.logout(req.token);
   auth.clearSessionCookie(res);
@@ -96,6 +106,7 @@ app.post('/api/auth/password', wrap(async (req, res) => {
 
 // Tutto ciò che segue richiede un utente autenticato con password definitiva
 app.use('/api', auth.requireUser);
+app.use('/api', agentRoutes);
 
 // ---- Amministrazione utenti ----
 app.get('/api/users', auth.requireAdmin, (req, res) => res.json(auth.listUsers()));
@@ -106,8 +117,8 @@ app.post('/api/users/:id/reset-password', auth.requireAdmin, wrap(async (req, re
 
 // ---- Stato e configurazione ----
 // Versione del codice in esecuzione (commit git all'avvio): serve a capire se dopo un git pull LocalAI va riavviato
-let codeVersion = null;
-try { codeVersion = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: config.root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).trim(); } catch {}
+let codeVersion = process.env.LOCALAI_VERSION || null;
+try { codeVersion ||= execFileSync('git', ['rev-parse', 'HEAD'], { cwd: config.root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).trim(); } catch {}
 
 app.get('/api/status', wrap(async (req, res) => {
   const [o, c] = await Promise.all([ollama.isUp(), comfy.isUp()]);
@@ -142,13 +153,19 @@ app.get('/api/events', (req, res) => {
   const onGpu = (state) => send({ type: 'gpu', state });
   const onProject = (evt) => { if (evt.ownerId === userId) send({ type: 'project', project: evt.project }); };
   const onNotify = (n) => { if (n.ownerId === userId) send({ type: 'notify', ...n }); };
+  const onMission = (m) => { if (m.ownerId === userId) send({ type: 'mission', mission: m }); };
+  const onLive = (e) => { if (e.ownerId === userId) send({ type: 'agent-live', ...e }); };
+  const onRemoved = (e) => { if (e.ownerId === userId) send({ type: 'mission-removed', id: e.id }); };
   send({ type: 'gpu', state: gpu.state() });
+  missions.bus.on('mission', onMission);
+  missions.bus.on('live', onLive);
+  missions.bus.on('removed', onRemoved);
   bus.on('event', onEvent);
   gpu.on('state', onGpu);
   projects.bus.on('project', onProject);
   projects.bus.on('notify', onNotify);
   const ping = setInterval(() => res.write(': ping\n\n'), 20000);
-  req.on('close', () => { clearInterval(ping); bus.off('event', onEvent); gpu.off('state', onGpu); projects.bus.off('project', onProject); projects.bus.off('notify', onNotify); });
+  req.on('close', () => { clearInterval(ping); missions.bus.off('mission', onMission); missions.bus.off('live', onLive); missions.bus.off('removed', onRemoved); bus.off('event', onEvent); gpu.off('state', onGpu); projects.bus.off('project', onProject); projects.bus.off('notify', onNotify); });
 });
 
 // ---- Conversazioni ----
@@ -577,7 +594,10 @@ files.get('/:token/{*path}', (req, res) => {
 });
 files.listen(config.workspace.port, config.host).on('error', (e) => console.warn(`  ⚠ Server dei file della cartella di lavoro non avviato (porta ${config.workspace.port}): ${e.message}`));
 
+auth.desktopKey();
 const server = app.listen(config.port, config.host, () => {
+  // app desktop: il motore gira dentro di lei e le dice quando è pronto
+  process.parentPort?.postMessage({ type: 'ready', port: config.port });
   const ips = Object.values(os.networkInterfaces()).flat().filter((i) => i?.family === 'IPv4' && !i.internal).map((i) => i.address);
   console.log(`\n  LocalAI pronto${codeVersion ? ` (versione ${codeVersion.slice(0, 7)})` : ''}`);
   console.log(`  → su questo PC:     http://localhost:${config.port}`);
@@ -591,7 +611,7 @@ const server = app.listen(config.port, config.host, () => {
   console.log(`  Workflow: ${workflows().map((w) => `${w.name} [${w.type}]`).join(', ')}\n`);
   comfy.connect().catch(() => console.warn('  ⚠ ComfyUI non raggiungibile per ora'));
   // note proposte per la memoria: a GPU libera e con la coda dei progetti ferma
-  proposte.start({ isBusy: () => !!runner.state() || projects.activeProjects().length > 0 });
+  proposte.start({ isBusy: () => missions.isBusy() || !!runner.state() || projects.activeProjects().length > 0 });
   // Workflow utilizzabili = quelli con tutti i modelli presenti su ComfyUI (ricontrollo ogni 5 minuti)
   const refresh = () => checkAvailability(comfy.listModels, comfy.hasNode).then((list) => {
     const off = list.filter((w) => w.available === false);
